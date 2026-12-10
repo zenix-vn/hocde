@@ -7,3 +7,6 @@ bin/
 
 # Google OAuth client secret (không bao giờ commit)
 client_secret_*.json
+
+# audio TTS tạo sẵn (upload lên server, không commit)
+scripts/tts/out/

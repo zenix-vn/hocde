@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Star, Volume2, VolumeX } from "lucide-react";
 import type { Block } from "@/lib/learn";
 import { blockSegments } from "@/lib/narration";
-import { speak, stopSpeaking, useAutoRead, useHasVoice } from "@/lib/speech";
+import { speak, stopSpeaking, useAutoRead, useHasRecorded, useHasVoice } from "@/lib/speech";
 import { Counters } from "./Counters";
 import { Exercise, type ExerciseBlock } from "./Exercise";
 import { Flashcards } from "./Flashcards";
@@ -23,6 +23,7 @@ export function LessonPlayer({ slug, title, xp, blocks, backHref }: Props) {
   const [firstTry, setFirstTry] = useState(0);
   const [autoRead, setAutoRead] = useAutoRead();
   const hasVi = useHasVoice("vi");
+  const hasRecorded = useHasRecorded(); // có audio tạo sẵn thì không cần giọng của thiết bị
   const total = blocks.length;
   const exerciseCount = blocks.filter((b) => b.type === "exercise").length;
   const block = blocks[index];
@@ -59,9 +60,9 @@ export function LessonPlayer({ slug, title, xp, blocks, backHref }: Props) {
         <div className="h-full rounded-full bg-grass transition-all" style={{ width: `${percent}%` }} />
       </div>
 
-      <VoicePicker />
+      {!hasRecorded && <VoicePicker />}
 
-      {hasVi === false && (
+      {hasVi === false && !hasRecorded && (
         <p role="note" className="mt-4 rounded-xl bg-sun/30 px-4 py-3 text-base">
           Thiết bị này chưa có giọng đọc tiếng Việt nên bé có thể không nghe được. Phụ huynh hãy dùng điện thoại/máy tính bảng
           hoặc cài thêm giọng đọc tiếng Việt trong phần Cài đặt ngôn ngữ của máy.

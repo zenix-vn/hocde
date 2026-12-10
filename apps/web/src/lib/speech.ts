@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { Lang, Segment } from "./narration";
+import { audioId, type Lang, type Segment } from "./narration";
 import { rankVoices } from "./voices";
 
 const LOCALE: Record<Lang, string> = { vi: "vi-VN", en: "en-US" };
@@ -36,33 +36,110 @@ function pickVoice(s: SpeechSynthesis, lang: Lang): SpeechSynthesisVoice | undef
   return ranked.find((v) => v.voiceURI === saved) ?? ranked[0];
 }
 
-/** Đọc lần lượt các đoạn (mỗi đoạn có ngôn ngữ riêng). Gọi lại sẽ ngắt lời đang đọc. */
+// ----- Audio tạo sẵn (VieNeu-TTS, xem scripts/tts): /audio/manifest.json liệt kê các câu đã có file -----
+type Manifest = { version: number; vi: Set<string> };
+let manifest: Manifest | null = null;
+let manifestLoad: Promise<void> | null = null;
+
+function loadManifest(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  manifestLoad ??= fetch("/audio/manifest.json")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((m: { version?: number; vi?: string[] } | null) => {
+      if (m && Array.isArray(m.vi)) manifest = { version: m.version ?? 0, vi: new Set(m.vi) };
+      notify();
+    })
+    .catch(() => {
+      /* không có audio tạo sẵn: dùng giọng của trình duyệt */
+    });
+  return manifestLoad;
+}
+if (typeof window !== "undefined") void loadManifest(); // nạp sớm để lần chạm đầu tiên phát được ngay
+
+function recordedUrl(seg: Segment): string | null {
+  if (!manifest || seg.lang !== "vi") return null;
+  const id = audioId(seg.text.trim(), "vi");
+  return manifest.vi.has(id) ? `/audio/vi/${id}.mp3?v=${manifest.version}` : null;
+}
+
+let player: HTMLAudioElement | null = null; // dùng lại một phần tử: iOS chỉ "mở khoá" phần tử đã phát trong lần chạm
+let playId = 0; // mỗi lần speak() tăng lên; lượt cũ thấy khác số thì dừng
+
+function playUrl(url: string, id: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (id !== playId) return resolve(true);
+    player ??= new Audio();
+    const a = player;
+    const done = (ok: boolean) => {
+      a.onended = a.onerror = null;
+      resolve(ok);
+    };
+    a.onended = () => done(true);
+    a.onerror = () => done(false);
+    a.src = url;
+    a.play().catch(() => done(false));
+  });
+}
+
+function speakSynth(seg: Segment, id: number): Promise<void> {
+  return new Promise((resolve) => {
+    const s = synth();
+    if (!s || id !== playId) return resolve();
+    const u = new SpeechSynthesisUtterance(seg.text);
+    u.lang = LOCALE[seg.lang];
+    u.rate = RATE;
+    u.pitch = PITCH;
+    const v = pickVoice(s, seg.lang);
+    if (v) u.voice = v;
+    u.onend = u.onerror = () => resolve();
+    s.speak(u);
+  });
+}
+
+/** Đọc lần lượt các đoạn (mỗi đoạn có ngôn ngữ riêng). Câu có audio tạo sẵn thì phát file, còn lại dùng giọng trình duyệt. Gọi lại sẽ ngắt lời đang đọc. */
 export function speak(segments: Segment[]): void {
-  const s = synth();
-  if (!s || segments.length === 0) return;
-  try {
-    s.cancel();
-    for (const seg of segments) {
-      if (!seg.text.trim()) continue;
-      const u = new SpeechSynthesisUtterance(seg.text);
-      u.lang = LOCALE[seg.lang];
-      u.rate = RATE;
-      u.pitch = PITCH;
-      const v = pickVoice(s, seg.lang);
-      if (v) u.voice = v;
-      s.speak(u);
+  stopSpeaking();
+  const id = playId;
+  const list = segments.filter((seg) => seg.text.trim());
+  if (list.length === 0) return;
+  void (async () => {
+    try {
+      if (!manifest) await Promise.race([loadManifest(), new Promise((r) => setTimeout(r, 1500))]);
+      for (const seg of list) {
+        if (id !== playId) return;
+        const url = recordedUrl(seg);
+        if (url && (await playUrl(url, id))) continue;
+        await speakSynth(seg, id); // không có file hoặc phát lỗi: dùng giọng trình duyệt
+      }
+    } catch {
+      /* trình duyệt không cho phát: bỏ qua, bé vẫn học được qua chữ */
     }
-  } catch {
-    /* trình duyệt không cho phát: bỏ qua, bé vẫn học được qua chữ */
-  }
+  })();
 }
 
 export function stopSpeaking(): void {
+  playId++;
   try {
+    if (player) {
+      player.onended = player.onerror = null;
+      player.pause();
+    }
     synth()?.cancel();
   } catch {
     /* bỏ qua */
   }
+}
+
+/** Có audio tiếng Việt tạo sẵn (khi đó không cần giọng đọc của thiết bị). */
+export function useHasRecorded(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    () => (manifest?.vi.size ?? 0) > 0,
+    () => false,
+  );
 }
 
 function subscribeVoices(cb: () => void) {

@@ -1,7 +1,7 @@
 // Chạy: pnpm test   (dùng node:test có sẵn, không cần cài thêm thư viện)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blockSegments, numberWord, optionSegment, toSpeechText as t } from "./narration.ts";
+import { audioId, blockSegments, numberWord, optionSegment, toSpeechText as t } from "./narration.ts";
 
 test("chữ cái in đậm và sau 'chữ/âm' đọc theo âm, không đọc tên chữ", () => {
   assert.equal(t("Chữ **B** có hai dạng: **B** in hoa, **b** in thường."), "Chữ bờ có hai dạng: bờ in hoa, bờ in thường.");
@@ -51,4 +51,9 @@ test("số đếm", () => {
   assert.equal(numberWord(7), "bảy");
   assert.equal(numberWord(7, "en"), "seven");
   assert.equal(numberWord(10), "mười");
+});
+
+test("audioId cố định (khớp tên file audio đã tạo bằng scripts/tts)", () => {
+  assert.equal(audioId("Giỏi lắm! Đúng rồi.", "vi"), "0aa13c2da7c794");
+  assert.notEqual(audioId("ba", "vi"), audioId("ba", "en"));
 });
