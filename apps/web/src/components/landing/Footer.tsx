@@ -25,6 +25,7 @@ export function Footer() {
             <li><a className="hover:text-brand" href="#cach-hoc">Cách học</a></li>
             <li><a className="hover:text-brand" href="#phu-huynh">Dành cho phụ huynh</a></li>
             <li><a className="hover:text-brand" href="#hoi-dap">Hỏi đáp</a></li>
+            <li><a className="hover:text-brand" href="https://ai.hocde.vn/">AI Học Dễ – Robot AI &amp; ESP32</a></li>
             <li><a className="hover:text-brand" href="/dieu-khoan">Điều khoản sử dụng</a></li>
             <li><a className="hover:text-brand" href="/chinh-sach-bao-mat">Chính sách bảo mật</a></li>
           </ul>
